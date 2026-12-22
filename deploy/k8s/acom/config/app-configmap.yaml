@@ -81,10 +81,12 @@ data:
   FILE_GUARD_SCAN_TIMEOUT_SECONDS: "30"
   FILE_GUARD_ANTIVIRUS_TIMEOUT_SECONDS: "10"
 
-  # --- почта (v3): бизнес-письма и приём IMAP; пароли и токены — в acom-app-secrets ---
+  # --- почта (v3): флаги выключены до открытия 587/993 и выдачи учётки Exchange ---
+  # Включить: BUSINESS_EMAIL_ENABLED=true, MAIL_RECEIVER_ENABLED=true.
+  # EMAIL_ENABLED=false — парольные письма приложения не шлём (решение СБ).
   EMAIL_ENABLED: "false"
-  BUSINESS_EMAIL_ENABLED: "true"
-  MAIL_RECEIVER_ENABLED: "true"
+  BUSINESS_EMAIL_ENABLED: "false"
+  MAIL_RECEIVER_ENABLED: "false"
   IMAP_PORT: "993"
   IMAP_MAILBOX: "INBOX"
   MAILBOX_KEY: "primary"
