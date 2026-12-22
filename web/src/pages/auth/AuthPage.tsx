@@ -29,10 +29,10 @@ export const AuthPage = () => {
   }, [isResetFlow]);
 
   useEffect(() => {
-    if (!isResetFlow) {
+    if (!isResetFlow && status !== 'signing_out' && status !== 'unavailable') {
       beginLogin(nextPath);
     }
-  }, [beginLogin, isResetFlow, nextPath]);
+  }, [beginLogin, isResetFlow, nextPath, status]);
 
   const submitReset = async () => {
     if (!emailEnabled) return;
@@ -64,7 +64,9 @@ export const AuthPage = () => {
     return (
       <AuthPageShell>
         <Box role="status" sx={{ display: 'grid', placeItems: 'center', py: 2 }}>
-          <Typography color="text.secondary">Перенаправляем на страницу входа...</Typography>
+          <Typography sx={{
+            color: "text.secondary"
+          }}>Перенаправляем на страницу входа...</Typography>
         </Box>
       </AuthPageShell>
     );
@@ -108,7 +110,12 @@ export const AuthPage = () => {
             </Button>
           </>
         ) : (
-          <Typography variant="body2" textAlign="center" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              textAlign: "center",
+              color: "text.secondary"
+            }}>
             Сменить известный пароль можно в профиле после входа.
           </Typography>
         )}

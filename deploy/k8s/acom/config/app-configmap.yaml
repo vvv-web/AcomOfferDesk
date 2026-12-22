@@ -80,3 +80,19 @@ data:
   FILE_GUARD_MAX_FILE_SIZE_BYTES: "5242880"
   FILE_GUARD_SCAN_TIMEOUT_SECONDS: "30"
   FILE_GUARD_ANTIVIRUS_TIMEOUT_SECONDS: "10"
+
+  # --- почта (v3): флаги выключены до открытия 587/993 и выдачи учётки Exchange ---
+  # Включить: BUSINESS_EMAIL_ENABLED=true, MAIL_RECEIVER_ENABLED=true.
+  # EMAIL_ENABLED=false — парольные письма приложения не шлём (решение СБ).
+  EMAIL_ENABLED: "false"
+  BUSINESS_EMAIL_ENABLED: "false"
+  MAIL_RECEIVER_ENABLED: "false"
+  IMAP_PORT: "993"
+  IMAP_MAILBOX: "INBOX"
+  MAILBOX_KEY: "primary"
+  MAIL_MAX_MESSAGE_BYTES: "20971520"
+  MAIL_ATTACHMENTS_PRECHECKED: "false"
+  REQUEST_MAILBOX_POLL_LIMIT: "20"
+  REQUEST_MAILBOX_POLL_INTERVAL_SECONDS: "60"
+  SMTP_PORT: "587"
+  SMTP_SECURITY: "starttls"

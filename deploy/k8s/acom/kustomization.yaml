@@ -48,7 +48,8 @@ resources:
   - workloads/gateway.yaml
   - workloads/maintenance.yaml
   - workloads/file-guard.yaml
-  - workloads/notifications-worker.yaml
+  - workloads/mail-sender.yaml
+  - workloads/mail-receiver.yaml
   - networking/networkpolicy.yaml
 
 # ВНИМАНИЕ: jobs/ в kustomization.yaml сознательно НЕ включены.

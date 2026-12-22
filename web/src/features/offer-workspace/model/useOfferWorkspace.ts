@@ -2,22 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@app/providers/AuthProvider';
-import { useChatRealtime } from '@app/providers/ChatRealtimeProvider';
 import { useSetPageBreadcrumbItems } from '@app/layouts/PageBreadcrumbActions';
 import { getOfferWorkspace } from '@shared/api/offers/getOfferWorkspace';
 import type { OfferWorkspace } from '@shared/api/offers/getOfferWorkspace';
 import { getOfferContractorInfo } from '@shared/api/offers/getOfferContractorInfo';
 import type { OfferContractorInfo } from '@shared/api/offers/getOfferContractorInfo';
-import { createOfferForRequest } from '@shared/api/offers/createOfferForRequest';
 import { deleteOfferFile, updateOfferAmount, uploadOfferFile } from '@shared/api/offers/offerWorkspaceActions';
 import { updateOfferStatus } from '@shared/api/offers/updateOfferStatus';
 import { ROLE } from '@shared/constants/roles';
 import { getErrorMessage, formatSettledTaskErrors, joinUserFacingErrors } from '@shared/lib/errors';
 import { mergeUniqueFiles } from '@shared/lib/files';
-import { useOfferMessages } from './useOfferMessages';
-import { useContractorLoginAccess } from '@features/contractors/hooks/useContractorLoginAccess';
+import type { ConfirmationDialogProps } from '@shared/components/ConfirmationDialog';
 
-const workspacePollIntervalMs = 7000;
 
 const buildWorkspaceSignature = (workspace: OfferWorkspace | null) => {
   if (!workspace) {
@@ -35,6 +31,7 @@ const buildWorkspaceSignature = (workspace: OfferWorkspace | null) => {
     },
     current_offer: {
       id: workspace.offer.offer_id,
+      contractor_user_id: workspace.offer.contractor_user_id,
       status: workspace.offer.status,
       updated_at: workspace.offer.updated_at,
       amount: workspace.offer.offer_amount,
@@ -42,6 +39,7 @@ const buildWorkspaceSignature = (workspace: OfferWorkspace | null) => {
     },
     offers: workspace.offers.map((offer) => ({
       id: offer.offer_id,
+      contractor_user_id: offer.contractor_user_id,
       status: offer.status,
       updated_at: offer.updated_at,
       amount: offer.offer_amount,
@@ -91,13 +89,11 @@ const parseAmountInput = (value: string) => {
 export const useOfferWorkspace = () => {
   const { id } = useParams<{ id: string }>();
   const { session, logout } = useAuth();
-  const { client: realtimeClient, connectionState, onEvent } = useChatRealtime();
   const navigate = useNavigate();
   const offerId = Number(id ?? 0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const contractorInfoRef = useRef<OfferContractorInfo | null>(null);
   const workspaceRef = useRef<OfferWorkspace | null>(null);
-  const previousSelectedOfferIdRef = useRef<number | null>(null);
 
   const [workspace, setWorkspace] = useState<OfferWorkspace | null>(null);
   const [contractorInfo, setContractorInfo] = useState<OfferContractorInfo | null>(null);
@@ -105,8 +101,9 @@ export const useOfferWorkspace = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isChatOpen, setIsChatOpen] = useState(false);
   const [isUpdatingOfferStatus, setIsUpdatingOfferStatus] = useState(false);
+  const [confirmation, setConfirmation] = useState<Pick<ConfirmationDialogProps,
+    'title' | 'description' | 'confirmLabel' | 'color' | 'onConfirm'> | null>(null);
   const [offerDecisionStatus, setOfferDecisionStatus] = useState<'accepted' | 'rejected' | ''>('');
   const [isUpdatingOfferAmount, setIsUpdatingOfferAmount] = useState(false);
   const [lastOfferSaveSuccessAt, setLastOfferSaveSuccessAt] = useState<number | null>(null);
@@ -128,35 +125,6 @@ export const useOfferWorkspace = () => {
     () => (selectedOffer?.files ?? []).map((file) => `${file.id}:${file.name}:${file.download_url}`).join('|'),
     [selectedOffer?.files]
   );
-  const contractorAccess = useContractorLoginAccess(
-    selectedOffer?.actions.view_contractor_info && selectedOffer.contractor_user_id
-      ? [{ userId: selectedOffer.contractor_user_id }] : [],
-  );
-  const refreshContractorAccess = contractorAccess.refresh;
-  useEffect(() => {
-    if (isChatOpen) refreshContractorAccess();
-  }, [isChatOpen, refreshContractorAccess]);
-
-  const {
-    messages,
-    chatActions,
-    setChatActions,
-    isSending,
-    chatErrorMessage,
-    typingUserIds,
-    loadMessages,
-    handleSendMessage,
-    markReadByInputFocus,
-    handleDraftActivity
-  } = useOfferMessages({
-    activeOfferId: selectedOfferId,
-    offerItems: workspace?.offers ?? [],
-    sessionLogin: session?.login,
-    connectionState,
-    onRealtimeEvent: onEvent,
-    realtimeClient
-  });
-
   const refreshWorkspace = useCallback(async (targetOfferId: number) => {
     const nextWorkspace = await getOfferWorkspace(targetOfferId);
     if (buildWorkspaceSignature(workspaceRef.current) !== buildWorkspaceSignature(nextWorkspace)) {
@@ -207,10 +175,8 @@ export const useOfferWorkspace = () => {
       const workspaceResponse = await getOfferWorkspace(offerId);
       workspaceRef.current = workspaceResponse;
       setWorkspace(workspaceResponse);
-      setChatActions(workspaceResponse.chatActions);
       const initialOfferId = workspaceResponse.offers.find((item) => item.offer_id === offerId)?.offer_id ?? workspaceResponse.offers[0]?.offer_id ?? offerId;
       setSelectedOfferId(initialOfferId);
-      await loadMessages(initialOfferId, workspaceResponse.offers);
 
       if (workspaceResponse.offer.contractor_user_id) {
         try {
@@ -227,7 +193,7 @@ export const useOfferWorkspace = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [loadMessages, offerId, setChatActions]);
+  }, [offerId]);
 
   useEffect(() => {
     contractorInfoRef.current = contractorInfo;
@@ -250,48 +216,8 @@ export const useOfferWorkspace = () => {
     void loadWorkspace();
   }, [loadWorkspace]);
 
-  useEffect(() => {
-    if (!selectedOfferId) {
-      return;
-    }
-
-    const previousOfferId = previousSelectedOfferIdRef.current;
-    if (previousOfferId && previousOfferId !== selectedOfferId) {
-      realtimeClient.unsubscribe(previousOfferId);
-      setErrorMessage(null);
-    }
-
-    realtimeClient.subscribe(selectedOfferId);
-    previousSelectedOfferIdRef.current = selectedOfferId;
-
-    return () => {
-      realtimeClient.unsubscribe(selectedOfferId);
-    };
-  }, [realtimeClient, selectedOfferId]);
-
-  useEffect(() => {
-    if (!selectedOfferId) {
-      return;
-    }
-
-    if (connectionState === 'connected') {
-      return;
-    }
-
-    const interval = window.setInterval(() => {
-      if (document.hidden) {
-        return;
-      }
-      void refreshWorkspace(selectedOfferId)
-        .then((nextWorkspace) => loadMessages(selectedOfferId, nextWorkspace.offers, false))
-        .catch(() => undefined);
-    }, workspacePollIntervalMs);
-    return () => window.clearInterval(interval);
-  }, [connectionState, loadMessages, refreshWorkspace, selectedOfferId]);
-
-  const isContractor = session?.roleId === ROLE.CONTRACTOR;
   const breadcrumbItems = useMemo(() => {
-    if (!workspace || isContractor || !workspace.offers.some((offer) => offer.offer_id === offerId)) {
+    if (!workspace || !workspace.offers.some((offer) => offer.offer_id === offerId)) {
       return [];
     }
     const requestId = workspace.request.request_id;
@@ -304,19 +230,13 @@ export const useOfferWorkspace = () => {
       },
       { key: `offer-${offerId}`, label: `КП №${offerId}` },
     ];
-  }, [isContractor, navigate, offerId, workspace]);
+  }, [navigate, offerId, workspace]);
   useSetPageBreadcrumbItems(breadcrumbItems);
 
   const isEconomist = session?.roleId === ROLE.SUPERADMIN || session?.roleId === ROLE.LEAD_ECONOMIST || session?.roleId === ROLE.PROJECT_MANAGER || session?.roleId === ROLE.ECONOMIST;
-  const isSelectedOfferSubmitted = selectedOffer?.status === 'submitted';
-  const canUpload = Boolean(selectedOffer?.actions.upload_file) && (!isContractor || isSelectedOfferSubmitted);
-  const canDeleteFile = Boolean(selectedOffer?.actions.delete_file) && (!isContractor || isSelectedOfferSubmitted);
-  const canSendMessage = chatActions.send_message;
-  const canViewMessages = chatActions.view_messages;
-  const canSendMessageWithAttachments = chatActions.attach_file || canSendMessage;
-  const canSetReadMessages = chatActions.mark_messages_read;
-  const canSetReceivedMessages = chatActions.mark_messages_received;
-  const canEditOfferStatus = !isContractor && Boolean(selectedOffer && (selectedOffer.actions.accept || selectedOffer.actions.reject));
+  const canUpload = Boolean(selectedOffer?.actions.upload_file);
+  const canDeleteFile = Boolean(selectedOffer?.actions.delete_file);
+  const canEditOfferStatus = Boolean(selectedOffer && (selectedOffer.actions.accept || selectedOffer.actions.reject));
   const canEditOfferAmount = Boolean(selectedOffer?.actions.edit_amount);
   const canDeleteOffer = Boolean(selectedOffer?.actions.delete)
     && selectedOffer?.status !== 'deleted'
@@ -348,35 +268,52 @@ export const useOfferWorkspace = () => {
     setErrorMessage(null);
   };
 
-  const handleStatusChange = async (nextStatus: 'accepted' | 'rejected' | '') => {
-    if (!selectedOffer || !nextStatus) return;
+  const handleStatusChange = async (nextStatus: 'accepted' | 'rejected' | '', requireConfirmation = true) => {
+    if (!selectedOffer || !nextStatus || isUpdatingOfferStatus
+      || (nextStatus === 'accepted' ? !selectedOffer.actions.accept : !selectedOffer.actions.reject)) return;
     if (nextStatus === 'accepted' && acceptedOfferId && acceptedOfferId !== selectedOffer.offer_id) {
       setErrorMessage('Нельзя одобрить более одного КП в рамках одной заявки');
       return;
     }
-    const confirmed = window.confirm(nextStatus === 'accepted' ? 'Если принять это КП, остальные КП по заявке автоматически получат статус «Отказано». Продолжить?' : 'Вы уверены, что хотите изменить статус КП на «Отказано»?');
-    if (!confirmed) return;
+    if (requireConfirmation) {
+      setConfirmation({
+        title: 'Изменение статуса КП', confirmLabel: 'Подтвердить',
+        description: nextStatus === 'accepted'
+          ? `Принять КП №${selectedOffer.offer_id}? Для заявки может быть принято только одно КП.`
+          : `Установить статус «Отказано» для КП №${selectedOffer.offer_id}?`,
+        onConfirm: () => handleStatusChange(nextStatus, false),
+      });
+      return;
+    }
     setOfferDecisionStatus(nextStatus);
     setIsUpdatingOfferStatus(true);
     try {
       await updateOfferStatus({ offer_id: selectedOffer.offer_id, status: nextStatus });
       await refreshWorkspace(selectedOffer.offer_id);
+      setConfirmation(null);
     } catch (error) {
+      setOfferDecisionStatus(selectedOffer.status === 'accepted' || selectedOffer.status === 'rejected' ? selectedOffer.status : '');
       setErrorMessage(getErrorMessage(error, 'Не удалось обновить статус КП'));
     } finally {
       setIsUpdatingOfferStatus(false);
     }
   };
 
-  const handleDeleteOffer = async () => {
+  const handleDeleteOffer = async (requireConfirmation = true) => {
     if (!selectedOffer || !canDeleteOffer || isUpdatingOfferStatus) return;
-    if (!window.confirm(isContractor
-      ? 'Вы уверены, что хотите удалить отклик? После удаления отменить действие нельзя.'
-      : 'Вы уверены, что хотите удалить КП? После удаления отменить действие нельзя.')) return;
+    if (requireConfirmation) {
+      setConfirmation({
+        title: 'Удаление КП',
+        description: `Удалить КП №${selectedOffer.offer_id}? После удаления отменить действие нельзя.`,
+        confirmLabel: 'Удалить', color: 'error', onConfirm: () => handleDeleteOffer(false),
+      });
+      return;
+    }
     setIsUpdatingOfferStatus(true);
     try {
       await updateOfferStatus({ offer_id: selectedOffer.offer_id, status: 'deleted' });
       await refreshWorkspace(selectedOffer.offer_id);
+      setConfirmation(null);
     } catch (error) {
       setErrorMessage(getErrorMessage(error, 'Не удалось удалить КП'));
     } finally {
@@ -457,32 +394,18 @@ export const useOfferWorkspace = () => {
     }
   };
 
-  const handleCreateNewOffer = async () => {
-    if (!workspace || !workspace.request.actions.create_offer) return;
-    if (!window.confirm('Создать новый отклик для этой заявки? Предыдущие удалённые отклики останутся в истории.')) return;
-    setIsUpdatingOfferStatus(true);
-    try {
-      const createdOffer = await createOfferForRequest(workspace.request.request_id);
-      const refreshedWorkspace = await getOfferWorkspace(createdOffer.offerId);
-      setWorkspace(refreshedWorkspace);
-      setSelectedOfferId(createdOffer.offerId);
-      await loadMessages(createdOffer.offerId, refreshedWorkspace.offers, false);
-      navigate(createdOffer.workspacePath, { replace: true });
-    } catch (error) {
-      setErrorMessage(getErrorMessage(error, 'Не удалось создать новый отклик'));
-    } finally {
-      setIsUpdatingOfferStatus(false);
-    }
-  };
-
   return {
+    handleContractorAssigned: async (targetOfferId: number) => {
+      if (targetOfferId !== offerId) navigate(`/offers/${targetOfferId}/workspace`);
+      else await refreshWorkspace(targetOfferId);
+    },
+    confirmation,
+    closeConfirmation: () => { if (!isUpdatingOfferStatus) setConfirmation(null); },
     session,
     logout,
     navigate,
     workspace,
     contractorInfo,
-    contractorLoginAccess: contractorAccess.states.get(selectedOffer?.contractor_user_id ?? ''),
-    isContractorAccessLoading: contractorAccess.loading,
     selectedOffer,
     sortedOffers,
     selectedOfferId,
@@ -490,34 +413,17 @@ export const useOfferWorkspace = () => {
     fileInputRef,
     isLoading,
     isUploading,
-    errorMessage: errorMessage ?? chatErrorMessage,
-    isChatOpen,
-    setIsChatOpen,
+    errorMessage,
     offerDecisionStatus,
     isUpdatingOfferStatus,
     isUpdatingOfferAmount,
     lastOfferSaveSuccessAt,
-    messages,
-    typingUserIds,
-    connectionState,
-    isSending,
     canUpload,
     canDeleteFile,
-    canSendMessage,
-    canViewMessages,
-    retryChat: async () => {
-      if (!selectedOffer || !workspace) return;
-      try { await loadMessages(selectedOffer.offer_id, workspace.offers); setErrorMessage(null); }
-      catch (e) { setErrorMessage(getErrorMessage(e, 'Не удалось загрузить чат')); }
-    },
-    canSendMessageWithAttachments,
-    canSetReadMessages,
-    canSetReceivedMessages,
     canEditOfferStatus,
     canEditOfferAmount,
     canDeleteOffer,
     isEconomist,
-    isContractor,
     acceptedOfferId,
     offerAmountInput,
     setOfferAmountInput,
@@ -532,18 +438,5 @@ export const useOfferWorkspace = () => {
     handleStatusChange,
     handleOfferAmountSave,
     handleDeleteOffer,
-    handleCreateNewOffer,
-    onSendMessage: async (text: string, files: File[]) => {
-      if (!selectedOffer) return;
-      await handleSendMessage({ offerId: selectedOffer.offer_id, text, files, canSendMessage });
-    },
-    onMessageInputClick: async () => {
-      if (!selectedOffer || !workspace) return;
-      await markReadByInputFocus({ offerId: selectedOffer.offer_id, canSetReadMessages, canSetReceivedMessages, sessionLogin: session?.login, offerItems: workspace.offers });
-    },
-    onMessageDraftChange: async (text: string) => {
-      if (!selectedOffer) return;
-      await handleDraftActivity({ offerId: selectedOffer.offer_id, text, canSendMessage });
-    }
   };
 };

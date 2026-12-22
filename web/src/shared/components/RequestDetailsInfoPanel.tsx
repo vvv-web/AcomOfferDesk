@@ -60,7 +60,7 @@ const DetailRow = ({ label, value, divider = true }: { label: string; value: Rea
   <Box
     sx={(theme) => ({
       display: 'grid',
-      gridTemplateColumns: '1fr auto',
+      gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) auto' },
       alignItems: 'center',
       gap: 1,
       px: 1.25,
@@ -68,10 +68,15 @@ const DetailRow = ({ label, value, divider = true }: { label: string; value: Rea
       borderBottom: divider ? `1px solid ${theme.palette.divider}` : 'none'
     })}
   >
-    <Typography variant="caption" color="text.secondary" sx={{ letterSpacing: 0.2 }}>
+    <Typography
+      variant="caption"
+      sx={{
+        color: "text.secondary",
+        letterSpacing: 0.2
+      }}>
       {label}
     </Typography>
-    <Box sx={{ justifySelf: { xs: 'stretch', sm: 'end' }, display: 'flex' }}>{value}</Box>
+    <Box sx={{ justifySelf: { xs: 'stretch', sm: 'end' }, display: 'flex', minWidth: 0 }}>{value}</Box>
   </Box>
 );
 
@@ -117,8 +122,10 @@ export const RequestDetailsInfoPanel = ({ value }: RequestDetailsInfoPanelProps)
     <TextField
       size="small"
       value={offerId}
-      InputProps={{ readOnly: true }}
       sx={detailFieldSx}
+      slotProps={{
+        input: { readOnly: true }
+      }}
     />
   );
 
@@ -150,8 +157,10 @@ export const RequestDetailsInfoPanel = ({ value }: RequestDetailsInfoPanelProps)
       size="small"
       value={initialAmountInputValue}
       onChange={(event) => onInitialAmountChange(event.target.value)}
-      inputProps={{ min: 0, step: '0.01', inputMode: 'decimal' }}
       sx={detailFieldSx}
+      slotProps={{
+        htmlInput: { min: 0, step: '0.01', inputMode: 'decimal' }
+      }}
     />
   ) : (
     <Typography variant="body2" sx={detailValueTextSx}>{initialAmountText || '-'}</Typography>
@@ -162,8 +171,10 @@ export const RequestDetailsInfoPanel = ({ value }: RequestDetailsInfoPanelProps)
       size="small"
       value={finalAmountInputValue}
       onChange={(event) => onFinalAmountChange(event.target.value)}
-      inputProps={{ min: 0, step: '0.01', inputMode: 'decimal' }}
       sx={detailFieldSx}
+      slotProps={{
+        htmlInput: { min: 0, step: '0.01', inputMode: 'decimal' }
+      }}
     />
   ) : (
     <Typography variant="body2" sx={detailValueTextSx}>{finalAmountText || '-'}</Typography>
@@ -175,7 +186,7 @@ export const RequestDetailsInfoPanel = ({ value }: RequestDetailsInfoPanelProps)
         display: 'grid',
         gap: 1.5,
         gridTemplateColumns: {
-          xs: '1fr',
+          xs: 'minmax(0, 1fr)',
           lg: canViewRequestAmounts ? 'repeat(3, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))'
         }
       }}

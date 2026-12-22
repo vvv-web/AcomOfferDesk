@@ -15,6 +15,11 @@ vi.mock('@features/requests/ui/RequestsTable', () => ({
   RequestsTable: () => <div data-testid="requests-table-mock" />,
 }));
 
+vi.mock('@app/layouts/PageBreadcrumbActions', () => ({
+  useSetPageBreadcrumbActions: vi.fn(),
+  useSetPageBreadcrumbItems: vi.fn(),
+}));
+
 vi.mock('@shared/ui/toasts', () => ({
   useSystemToasts: () => ({
     showErrorToast: showErrorToastMock,
