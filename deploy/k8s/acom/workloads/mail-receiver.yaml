@@ -1,0 +1,54 @@
+# mail-receiver: IMAP-приём писем (`python -m mail_receiver.main`).
+# Забирает непрочитанные из ящика и передаёт их в backend
+# (MAIL_BACKEND_URL, токен MAIL_RECEIVER_SERVICE_TOKEN). Портов наружу не открывает.
+# Health — python -m mail_receiver.health (смотрит /tmp/mail-receiver-heartbeat).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mail-receiver
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: mail-receiver
+  template:
+    metadata:
+      labels:
+        app: mail-receiver
+        acom.security/tier: app
+    spec:
+      serviceAccountName: acom-runtime
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: mail-receiver
+          image: acom-mail-receiver:prod-1
+          imagePullPolicy: Never
+          command: ["python", "-m", "mail_receiver.main"]
+          envFrom:
+            - secretRef:
+                name: acom-app-secrets
+            - configMapRef:
+                name: acom-app-config
+          env:
+            - name: MAIL_BACKEND_URL
+              value: http://backend:8000
+          startupProbe:
+            exec:
+              command: ["python", "-m", "mail_receiver.health"]
+            periodSeconds: 15
+            failureThreshold: 20
+          livenessProbe:
+            exec:
+              command: ["python", "-m", "mail_receiver.health"]
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 192Mi

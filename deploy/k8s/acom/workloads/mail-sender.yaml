@@ -1,31 +1,31 @@
-# notifications-worker (Celery/Python, `python -m app.main`).
-# Имя сервиса: в compose было `notifications_worker` — подчёркивание недопустимо в
-# DNS-именах k8s, поэтому `notifications-worker` (решение Ф5-свод п.3).
-# Healthcheck — как в проде: читаем /proc/1/cmdline (в python:3.12-slim нет pgrep).
+# mail-sender (SMTP-отправка, `python -m mail_sender.main`).
+# Замена notifications-worker: читает ту же очередь notify.email
+# (exchange app.events, ключ email.send). Healthcheck — по /proc/1/cmdline,
+# как в compose: в python:3.12-slim нет pgrep.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: notifications-worker
+  name: mail-sender
 spec:
   replicas: 1
   revisionHistoryLimit: 5
   selector:
     matchLabels:
-      app: notifications-worker
+      app: mail-sender
   template:
     metadata:
       labels:
-        app: notifications-worker
+        app: mail-sender
         acom.security/tier: app
     spec:
       serviceAccountName: acom-runtime
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       containers:
-        - name: worker
-          image: acom-notifications-worker:prod-1
+        - name: mail-sender
+          image: acom-mail-sender:prod-1
           imagePullPolicy: Never
-          command: ["python", "-m", "app.main"]
+          command: ["python", "-m", "mail_sender.main"]
           envFrom:
             - secretRef:
                 name: acom-app-secrets
@@ -42,12 +42,12 @@ spec:
               value: /etc/ssl/rabbitmq/ca.crt
           startupProbe:
             exec:
-              command: ["python", "-c", "import pathlib;c=pathlib.Path('/proc/1/cmdline').read_bytes().replace(b'\\x00',b' ').decode();raise SystemExit(0 if 'app.main' in c else 1)"]
+              command: ["python", "-c", "import pathlib;c=pathlib.Path('/proc/1/cmdline').read_bytes().replace(b'\\x00',b' ').decode();raise SystemExit(0 if 'mail_sender.main' in c else 1)"]
             periodSeconds: 10
             failureThreshold: 12
           livenessProbe:
             exec:
-              command: ["python", "-c", "import pathlib;c=pathlib.Path('/proc/1/cmdline').read_bytes().replace(b'\\x00',b' ').decode();raise SystemExit(0 if 'app.main' in c else 1)"]
+              command: ["python", "-c", "import pathlib;c=pathlib.Path('/proc/1/cmdline').read_bytes().replace(b'\\x00',b' ').decode();raise SystemExit(0 if 'mail_sender.main' in c else 1)"]
             periodSeconds: 30
             timeoutSeconds: 5
             failureThreshold: 5
