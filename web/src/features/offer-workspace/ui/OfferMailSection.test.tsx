@@ -66,7 +66,7 @@ describe('Назначение контрагента', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Указать контрагента' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
-    expect(within(dialog).getByText(/После подтверждения изменить выбор нельзя/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Изменить выбор после подтверждения нельзя/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Назначить' }));
     expect(await screen.findByText('Контрагент больше недоступен')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();

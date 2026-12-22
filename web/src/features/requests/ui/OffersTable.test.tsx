@@ -20,12 +20,12 @@ describe('OffersTable contractor access', () => {
         renderTable(false);
         expect(screen.queryByLabelText('Вход в личный кабинет: Пароль не задан')).not.toBeInTheDocument();
     });
-    it.each([false, true])('shows blacklist next to the contractor profile, mobile=%s', (isMobile) => {
+    it.each([false, true])('does not show contractor account status pill, mobile=%s', (isMobile) => {
         mobile = isMobile;
         renderTable(true, 'blacklist');
         if (isMobile)
             fireEvent.click(screen.getByRole('button', { name: /Подробнее/ }));
-        expect(screen.getByText('В черном списке')).toBeVisible();
+        expect(screen.queryByText('В черном списке')).not.toBeInTheDocument();
     });
     it('hides the profile status without the backend action', () => {
         renderTable(false, 'blacklist');

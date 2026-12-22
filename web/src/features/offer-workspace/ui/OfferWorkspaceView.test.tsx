@@ -293,19 +293,19 @@ describe("OfferWorkspaceView action-driven CTAs", () => {
         expect(showErrorToastMock).toHaveBeenCalledWith("Недостаточно прав для выполнения действия");
         expect(screen.queryByText("Недостаточно прав для выполнения действия")).not.toBeInTheDocument();
     });
-    it('shows blacklist from workspace profile beside contractor information', () => {
+    it('does not show contractor account status from workspace profile', () => {
         const state = buildWorkspaceHookState({ isContractor: false });
         useOfferWorkspaceMock.mockReturnValue({
             ...state,
             workspace: { ...state.workspace, profile: { full_name: 'Поставщик', phone: '', mail: '', status: 'blacklist' } },
         });
         renderWithTheme();
-        expect(screen.getByText('В черном списке')).toBeVisible();
+        expect(screen.queryByText('В черном списке')).not.toBeInTheDocument();
     });
     it.each([
         ['active', 'available', 'Вход доступен', 'Активен'],
         ['blacklist', 'blocked', 'Вход отключён', 'В черном списке'],
-    ] as const)('does not duplicate profile status %s with equivalent login status', (status, accessState, accessLabel, profileLabel) => {
+    ] as const)('does not show profile status pill %s in workspace with login status', (status, accessState, accessLabel, profileLabel) => {
         const state = buildWorkspaceHookState({ isContractor: false });
         useOfferWorkspaceMock.mockReturnValue({ ...state,
             workspace: { ...state.workspace, profile: { full_name: 'Поставщик', phone: '', mail: '', status } },
@@ -313,7 +313,7 @@ describe("OfferWorkspaceView action-driven CTAs", () => {
             isContractorAccessLoading: false,
         });
         renderWithTheme();
-        expect(screen.getByText(profileLabel)).toBeVisible();
+        expect(screen.queryByText(profileLabel)).not.toBeInTheDocument();
         expect(screen.queryByLabelText(`Вход в личный кабинет: ${accessLabel}`)).not.toBeInTheDocument();
         expect(screen.queryByText('Вход в личный кабинет')).not.toBeInTheDocument();
     });
