@@ -216,10 +216,12 @@ def _page_items(page, *, lines=None, boxes=None, state: TableState | None = None
                 quantity_reader=None) -> list[dict[str, str]]:
     state = state if state is not None else TableState()
     errors = []
-    ruling_options = {"add_lines": lines}
+    # use_layout=False: в PyMuPDF 2.2 значение по умолчанию True поднимает ONNX-модель
+    # (pymupdf.layout) и под RLIMIT_AS=1 ГБ в изолированном парсере падает/зависает.
+    ruling_options = {"add_lines": lines, "use_layout": False}
     if boxes is not None:
         ruling_options.update(paths=[], add_boxes=boxes)
-    for options in (ruling_options, {"strategy": "text", "min_words_vertical": 1, "min_words_horizontal": 1}):
+    for options in (ruling_options, {"strategy": "text", "min_words_vertical": 1, "min_words_horizontal": 1, "use_layout": False}):
         tables = page.find_tables(**options)
         result = []
         candidate_state = deepcopy(state)
@@ -364,7 +366,7 @@ def _pdf_items(content: bytes, *, image: bool = False) -> tuple[list[dict[str, s
             except ParseError as native_error:
                 # Some PDF generators leave overlapping, invisible grid paths.
                 # Recover the visible grid while keeping the original text layer.
-                boxes = [tuple(table.bbox) for table in page.find_tables().tables]
+                boxes = [tuple(table.bbox) for table in page.find_tables(use_layout=False).tables]
                 _, _, _, visible_lines, _ = _raster_grid(page, dpi=200)
                 page_items = _page_items(page, lines=visible_lines, boxes=boxes, state=state, page_number=page_number)
                 if not page_items and not state.leading_name:
