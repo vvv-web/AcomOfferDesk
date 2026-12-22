@@ -66,10 +66,22 @@ spec:
               [ "$code" = "200" ] || { echo "FAIL: minio не отвечает 200 по HTTPS с проверкой CA"; FAIL=1; }
 
               echo "--- rabbitmq (AMQPS 5671, R-E2/E3) ---"
-              if timeout 10 openssl s_client -connect rabbitmq:5671 \
-                   -CAfile /etc/ssl/rabbitmq/ca.crt \
-                   -cert /etc/ssl/rabbitmq/tls.crt -key /etc/ssl/rabbitmq/tls.key \
-                   </dev/null 2>&1 | grep -q 'Verify return code: 0'; then
+              # Ретраи: RabbitMQ стартует ~40 c, Job может обогнать готовность.
+              # Гонка 22.12.2026: pod старт 08:45:35, RabbitMQ Ready 08:45:42.
+              rmq_ok=0
+              i=1
+              while [ "$i" -le 12 ]; do
+                if timeout 10 openssl s_client -connect rabbitmq:5671 \
+                     -CAfile /etc/ssl/rabbitmq/ca.crt \
+                     -cert /etc/ssl/rabbitmq/tls.crt -key /etc/ssl/rabbitmq/tls.key \
+                     </dev/null 2>&1 | grep -q 'Verify return code: 0'; then
+                  rmq_ok=1; break
+                fi
+                echo "  (try $i/12) AMQPS не готов, ждём 10s"
+                i=$((i + 1))
+                if [ "$i" -le 12 ]; then sleep 10; fi
+              done
+              if [ "$rmq_ok" = "1" ]; then
                 echo "OK: AMQPS с клиентским сертификатом проверен"
               else
                 echo "FAIL: AMQPS/mTLS не подтверждён (R-E3)"; FAIL=1
