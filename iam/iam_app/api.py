@@ -53,6 +53,7 @@ from iam_app.schemas import (
     ActionTokenConsumeResponse,
     ActionTokenRequest,
     ActionTokenResponse,
+    EmailConfirmationInspectRequest,
     LogoutRequest,
     RbacReportResponse,
     RbacSeedRequest,
@@ -526,6 +527,7 @@ async def reset_user_password(
         account_id=account_id, new_password=payload.new_password.get_secret_value(),
         actor_account_id=payload.actor_account_id, actor_session_id=payload.actor_session_id,
         department_scope_verified=payload.department_scope_verified,
+        subordinate_scope_verified=payload.subordinate_scope_verified,
     )
     return Response(status_code=204)
 
@@ -658,6 +660,7 @@ async def put_account_permission_grants(
     result = await IamService(session).replace_account_permission_grants(
         account_id=account_id,
         permission_names=payload.permissions,
+        managed_permission_names=payload.managed_permissions,
     )
     return AccountPermissionsResponse(
         permissions_from_role=result.permissions_from_role,
@@ -724,6 +727,22 @@ async def create_action_token(
         context=payload.context,
     )
     return ActionTokenResponse(token=token, expires_at=expires_at, purpose=payload.purpose)
+
+
+@router.post(
+    "/internal/action-tokens/email-confirmation",
+    response_model=ActionTokenConsumeResponse,
+    dependencies=[Depends(require_internal_service)],
+)
+async def inspect_email_confirmation(
+    payload: EmailConfirmationInspectRequest,
+    session: AsyncSession = Depends(get_session),
+) -> ActionTokenConsumeResponse:
+    result = await IamService(session).inspect_consumed_email_confirmation(raw_token=payload.token)
+    return ActionTokenConsumeResponse(
+        account_id=result.account_id, purpose=result.purpose,
+        auth_status=result.auth_status, context=result.context,
+    )
 
 
 @router.post(
